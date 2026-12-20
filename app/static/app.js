@@ -522,12 +522,14 @@ const NAV = {
   owner: [
     ['pulse', 'Pulse'], ['requests', 'Заявки'],
     ['clients', 'Клиенты и объекты'], ['equipment', 'Оборудование'],
+    ['knowledge', 'База знаний'],
     ['warehouse', 'Склад'], ['users', 'Пользователи'],
   ],
   admin: [
     ['pulse', 'Pulse'], ['requests', 'Заявки'],
     ['clients', 'Клиенты и объекты'],
     ['equipment', 'Оборудование'],
+    ['knowledge', 'База знаний'],
     ['warehouse', 'Склад и запчасти'],
     ['users', 'Пользователи'],
   ],
@@ -539,11 +541,18 @@ const NAV = {
   ],
   technician: [
     ['pulse', 'Pulse'], ['requests', 'Мои заявки'], ['equipment', 'Оборудование'],
+    ['knowledge', 'База знаний'],
     ['warehouse', 'Мой склад'],
   ],
   client_admin: [['pulse', 'Главная'], ['requests', 'Заявки'], ['equipment', 'Оборудование'], ['clients', 'Команда'], ['documents', 'Документы']],
   client_site_user: [['pulse', 'Главная'], ['requests', 'Заявки'], ['equipment', 'Оборудование'], ['documents', 'Документы']],
 };
+
+function knowledgeButton(requestId, equipmentId) {
+  if (!['owner', 'admin', 'technician'].includes(state.me?.role)) return '';
+  const scope = requestId ? 'request' : 'equipment';
+  return `<button type="button" class="btn btn-secondary btn-sm kb-open" data-kb-${scope}="${esc(requestId || equipmentId)}">База знаний</button>`;
+}
 
 function renderNav() {
   const items = NAV[state.me.role] || [];
@@ -753,6 +762,7 @@ async function renderProfile(content) {
 }
 
 async function router() {
+  window.PulseKnowledge?.close();
   closeImageLightbox();
   activeClientPhotoUrls.forEach((url) => URL.revokeObjectURL(url));
   activeClientPhotoUrls = [];
@@ -792,6 +802,7 @@ async function router() {
     else if (state.me.role.startsWith('client_') && state.route === 'equipment') await renderClientEquipment(content);
     else if (state.route === 'equipment') await renderEquipment(content);
     else if (state.me.role.startsWith('client_') && state.route === 'documents') await renderClientDocuments(content);
+    else if (state.route === 'knowledge') await window.PulseKnowledge.render(content);
     else if (state.route === 'warehouse') await renderWarehouse(content);
     else if (state.route === 'users') await renderUsers(content);
     else if (state.route === 'profile') await renderProfile(content);
@@ -1143,7 +1154,7 @@ function renderServiceRequestDetail(content, item) {
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
       objectUrls.clear();
     };
-    content.innerHTML = `<section class="service-request-screen"><button class="sr-back" id="request-detail-back">← <span>К заявкам</span></button><section class="service-request-detail"><header class="sr-detail-header"><div><span>SR-${String(item.number).padStart(5, '0')}</span><h2>Заявка на сервис</h2></div>${statusBadge}</header>${rejectionNotice}<section class="sr-equipment-hero">${equipmentPhoto}<div><span class="sr-kicker">${esc(item.equipment_type || item.equipment_name || 'Оборудование')}</span><h3>${esc([item.manufacturer, item.model].filter(Boolean).join(' ') || item.equipment_name || 'Оборудование')}</h3><p>S/N ${esc(item.serial_number || '—')}</p></div></section>${workplace}<section class="sr-problem"><span>ПРОБЛЕМА</span><p>${esc(item.description || 'Без описания')}</p>${attachmentAction}</section>${assignment}${approvalContext}${requestResultHtml(item)}<section class="sr-photos"><h3>Фотографии</h3>${mediaGallery}</section><section class="sr-timeline"><h3>Ход заявки</h3>${history}</section>${approvalActions ? `<footer class="sr-detail-actions">${approvalActions}</footer>` : ''}</section></section>`;
+    content.innerHTML = `<section class="service-request-screen"><button class="sr-back" id="request-detail-back">← <span>К заявкам</span></button><section class="service-request-detail"><header class="sr-detail-header"><div><span>SR-${String(item.number).padStart(5, '0')}</span><h2>Заявка на сервис</h2></div>${statusBadge}</header>${rejectionNotice}<section class="sr-equipment-hero">${equipmentPhoto}<div><span class="sr-kicker">${esc(item.equipment_type || item.equipment_name || 'Оборудование')}</span><h3>${esc([item.manufacturer, item.model].filter(Boolean).join(' ') || item.equipment_name || 'Оборудование')}</h3><p>S/N ${esc(item.serial_number || '—')}</p>${knowledgeButton(item.id)}</div></section>${workplace}<section class="sr-problem"><span>ПРОБЛЕМА</span><p>${esc(item.description || 'Без описания')}</p>${attachmentAction}</section>${assignment}${approvalContext}${requestResultHtml(item)}<section class="sr-photos"><h3>Фотографии</h3>${mediaGallery}</section><section class="sr-timeline"><h3>Ход заявки</h3>${history}</section>${approvalActions ? `<footer class="sr-detail-actions">${approvalActions}</footer>` : ''}</section></section>`;
     bindRequestResult(content, (url) => objectUrls.add(url));
     content.querySelector('#request-detail-back').addEventListener('click', () => { location.hash = 'requests'; });
     content.querySelector('#request-assign-technician')?.addEventListener('click', () => openTechnicianAssignment(item));
@@ -1380,7 +1391,7 @@ async function openTechnicianRequestWorkspace(id, loadedRequest = null) {
       : request.status === 'in_progress' ? '<button class="btn btn-primary tech-request-main" id="request-complete">Завершить работу</button>'
       : request.status === 'waiting_parts' ? '<button class="btn btn-primary tech-request-main" id="request-resume">Продолжить работу</button>'
       : request.status === 'completed' && completionQueued && !completionSync.fullySynced ? '<button class="btn btn-primary tech-request-main" id="request-retry-sync">Повторить отправку фото</button>' : '';
-    content.innerHTML = `<section class="tech-request-workspace"><header class="tech-request-header"><button class="tech-request-back" id="request-back">←</button><div><span>Заявка SR-${String(request.number).padStart(5, '0')}</span><h1>${esc(request.title || 'Заявка на сервис')}</h1></div>${statusBadge()}</header><div class="tech-request-scroll"><section class="tech-request-meta"><div><small>Приоритет</small><strong>${request.priority === 'urgent' ? 'Срочно' : 'Плановая'}</strong></div><div><small>Создана</small><strong>${fmtDate(request.created_at)}</strong></div></section>${syncNotice}${completionSync.errors?.length ? `<div class="tech-request-sync pending">${completionSync.errors.map(esc).join('<br>')}<br>Данные сохранены. После устранения причины повторите отправку.</div>` : ''}<section class="tech-request-section tech-request-equipment"><div><h2>Оборудование</h2><div><button class="btn btn-ghost btn-sm" id="request-equipment-photo">Фото оборудования</button><button class="btn btn-ghost btn-sm" id="request-passport">Открыть паспорт</button></div></div>${equipmentPhotoUrl ? `<img class="tech-request-equipment-photo" src="${equipmentPhotoUrl}" alt="Фото оборудования">` : '<div class="tech-request-equipment-placeholder">FIXIT</div>'}<strong>${esc(request.equipment_type || request.equipment_name)}</strong><p>${esc([request.manufacturer, request.model].filter(Boolean).join(' ') || 'Модель не указана')} · <span class="mono">S/N ${esc(request.serial_number)}</span></p>${badge(EQUIPMENT_STATUS, request.equipment_status || 'working')}</section><section class="tech-request-section tech-request-place"><h2>Место работ</h2>${request.site_name ? `<strong>${esc(request.site_name)}</strong>` : ''}${request.site_address ? `<p>${esc(request.site_address)}</p><a href="https://maps.google.com/?q=${encodeURIComponent(request.site_address)}" target="_blank" rel="noopener">Маршрут</a>` : ''}${request.equipment_location_details ? `<p class="location-details">📍 ${esc(request.equipment_location_details)}</p>` : ''}${request.client_name ? `<small>${esc(request.client_name)}</small>` : ''}${request.contact_name || request.contact_phone ? `<a href="tel:${esc(request.contact_phone || '')}">${esc(request.contact_name || 'Контакт')} · ${esc(request.contact_phone || '')}</a>` : ''}</section><section class="tech-request-section"><h2>Проблема</h2><p>${esc(request.description || 'Описание не добавлено')}</p><div class="tech-request-files">${attachments}</div></section><section class="tech-request-section"><h2>Назначенный техник</h2><p>${esc(request.assigned_technician_name || 'Не назначен')}</p></section>${workArea}${requestResultHtml(request)}<section class="tech-request-section"><h2>История</h2><div class="tech-request-timeline-list">${timeline}</div></section></div><footer>${action}</footer></section>`;
+    content.innerHTML = `<section class="tech-request-workspace"><header class="tech-request-header"><button class="tech-request-back" id="request-back">←</button><div><span>Заявка SR-${String(request.number).padStart(5, '0')}</span><h1>${esc(request.title || 'Заявка на сервис')}</h1></div>${statusBadge()}</header><div class="tech-request-scroll"><section class="tech-request-meta"><div><small>Приоритет</small><strong>${request.priority === 'urgent' ? 'Срочно' : 'Плановая'}</strong></div><div><small>Создана</small><strong>${fmtDate(request.created_at)}</strong></div></section>${syncNotice}${completionSync.errors?.length ? `<div class="tech-request-sync pending">${completionSync.errors.map(esc).join('<br>')}<br>Данные сохранены. После устранения причины повторите отправку.</div>` : ''}<section class="tech-request-section tech-request-equipment"><div><h2>Оборудование</h2><div><button class="btn btn-ghost btn-sm" id="request-equipment-photo">Фото оборудования</button><button class="btn btn-ghost btn-sm" id="request-passport">Открыть паспорт</button>${knowledgeButton(request.id)}</div></div>${equipmentPhotoUrl ? `<img class="tech-request-equipment-photo" src="${equipmentPhotoUrl}" alt="Фото оборудования">` : '<div class="tech-request-equipment-placeholder">FIXIT</div>'}<strong>${esc(request.equipment_type || request.equipment_name)}</strong><p>${esc([request.manufacturer, request.model].filter(Boolean).join(' ') || 'Модель не указана')} · <span class="mono">S/N ${esc(request.serial_number)}</span></p>${badge(EQUIPMENT_STATUS, request.equipment_status || 'working')}</section><section class="tech-request-section tech-request-place"><h2>Место работ</h2>${request.site_name ? `<strong>${esc(request.site_name)}</strong>` : ''}${request.site_address ? `<p>${esc(request.site_address)}</p><a href="https://maps.google.com/?q=${encodeURIComponent(request.site_address)}" target="_blank" rel="noopener">Маршрут</a>` : ''}${request.equipment_location_details ? `<p class="location-details">📍 ${esc(request.equipment_location_details)}</p>` : ''}${request.client_name ? `<small>${esc(request.client_name)}</small>` : ''}${request.contact_name || request.contact_phone ? `<a href="tel:${esc(request.contact_phone || '')}">${esc(request.contact_name || 'Контакт')} · ${esc(request.contact_phone || '')}</a>` : ''}</section><section class="tech-request-section"><h2>Проблема</h2><p>${esc(request.description || 'Описание не добавлено')}</p><div class="tech-request-files">${attachments}</div></section><section class="tech-request-section"><h2>Назначенный техник</h2><p>${esc(request.assigned_technician_name || 'Не назначен')}</p></section>${workArea}${requestResultHtml(request)}<section class="tech-request-section"><h2>История</h2><div class="tech-request-timeline-list">${timeline}</div></section></div><footer>${action}</footer></section>`;
     const approvalSelect = content.querySelector('#request-approval-target');
     if (approvalSelect) {
       approvalSelect.value = draft.approvalTarget;
@@ -2293,7 +2304,7 @@ async function openEquipmentPassport(id) {
       <section data-passport-panel="overview"><div class="passport-overview-grid"><div class="passport-data"><span>Серийный номер</span><strong class="mono">${esc(passport.serial_number)}</strong></div>${passport.inventory_number ? `<div class="passport-data"><span>Инвентарный номер</span><strong>${esc(passport.inventory_number)}</strong></div>` : ''}<div class="passport-data"><span>Текущий статус</span>${badge(EQUIPMENT_STATUS, passport.status)}</div></div>${passport.active_request ? '' : '<div class="passport-no-request">Активных заявок нет — оборудование готово к работе.</div>'}<div class="passport-qr"><object data="${qrObjectUrl}" data-object-url type="application/pdf" aria-label="Печатная QR-этикетка оборудования"></object><div><span>Печатная QR-этикетка</span><p>Формат 90 × 60 мм совпадает с этикетками массовой печати.</p><button class="btn btn-ghost btn-sm" id="passport-qr-download-inline">Скачать PDF</button></div></div></section>
       <section class="hidden" data-passport-panel="history"><div class="equipment-history"><h3>История обслуживания</h3>${history}</div></section>
       <section class="hidden" data-passport-panel="documents"><div class="passport-documents">${documents}</div></section>
-    </section>`, `<span class="passport-footer-action">${primaryAction}</span>${isStaff ? '<button class="btn btn-primary" id="passport-manage">Редактировать карточку</button>' : ''}<button class="btn btn-secondary" id="passport-close">Закрыть</button>`);
+    </section>`, `<span class="passport-footer-action">${primaryAction}</span>${knowledgeButton(null, passport.id)}${isStaff ? '<button class="btn btn-primary" id="passport-manage">Редактировать карточку</button>' : ''}<button class="btn btn-secondary" id="passport-close">Закрыть</button>`);
     backdrop.querySelector('#passport-close').addEventListener('click', closeModal);
     if (passport.primary_photo) {
       apiBlob(`/equipment/${passport.id}/photo`).then((blob) => {
@@ -2616,6 +2627,7 @@ function openCreateUserModal() {
 // ============================================================
 
 async function logout() {
+  window.PulseKnowledge?.close();
   void removePushSubscription(state.token);
   activeTechnicianWorkspaceCleanup?.(); activeTechnicianWorkspaceCleanup = null;
   await window.FixitOffline?.logout?.().catch(() => null);

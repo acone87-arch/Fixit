@@ -11,7 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import settings
 from app.database import get_db
-from app.routers import inventory
+from app.routers import inventory, knowledge
 from app.routers import auth, client_portal, customers, equipment, invites, organizations, push, repairs, service_requests, sync, tasks, tickets, users, warehouses
 
 def configure_http_security(application: FastAPI) -> None:
@@ -30,6 +30,7 @@ configure_http_security(app)
 
 app.include_router(auth.router)
 app.include_router(inventory.router)
+app.include_router(knowledge.router)
 app.include_router(organizations.router)
 app.include_router(customers.router)
 app.include_router(customers.sites_router)
